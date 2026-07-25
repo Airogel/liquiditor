@@ -178,6 +178,7 @@ Liquiditor is local-first.
 - `docs/THEME_DOCUMENTATION.md` - theme structure and conventions
 - `docs/TAILWIND_HELP.md` - Tailwind v4 usage guidance
 - `docs/AIROGEL_CMS_IMPORT_GUIDE.md` - importing content from CMS sources
+- `docs/CLONING_WEBSITES.md` - end-to-end process for cloning an existing public website (e.g. a WordPress site) into a new Liquiditor theme
 
 ## Troubleshooting
 

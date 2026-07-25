@@ -1,1 +1,6 @@
 /.pi/sessions/chat-1772067812021-tup6p8chs.jsonl
+
+# Theme-local, regenerable/derived, or environment-specific files
+themes/*/node_modules/
+themes/*/database.sqlite3
+themes/*/.env
