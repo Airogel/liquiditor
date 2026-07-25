@@ -252,6 +252,6 @@ The response includes the new account's `id`. Update `AIROGEL_ACCOUNT_ID` in `.e
 | `register` returns `429 Too Many Requests` | Rate limit exceeded (10 req / 3 min) | Wait a few minutes and retry |
 | `subscription_checkout` returns `Plan not found` | Invalid plan ID | Run `list_plans` again and copy the `id` exactly |
 | `subscription_checkout` returns a Stripe error | Stripe keys not configured on the server | Contact support |
-| `subscription_status` stays `subscribed: false` | Webhook not yet processed | Wait 10–30 seconds and retry. In development, run `stripe listen --forward-to localhost:3000/pay/webhooks/stripe` |
+| `subscription_status` stays `subscribed: false` | Webhook not yet processed | Wait 10–30 seconds and retry. In development, run `stripe listen --forward-to http://localhost:3001/webhooks/stripe` |
 | All commands return `401 Unauthorized` after registration | API token not in `.env` | Paste the `AIROGEL_API_KEY` from the registration output into `themes/my_theme/.env` |
 | `download_theme` returns `402 Payment Required` | No active subscription | Complete Steps 3–5 first |
