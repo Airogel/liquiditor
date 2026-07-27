@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
+
 #
 # Resizes/recompresses everything in themes/{THEME}/assets/images so a
 # cloned site doesn't drag tens or hundreds of MB of full-resolution stock

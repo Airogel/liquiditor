@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
+
 #
 # Removes byte-identical duplicate files from themes/{THEME}/assets/images
 # and rewrites the surviving filename into themes/{THEME}/database.yml.
@@ -38,7 +39,7 @@ by_hash.each_value do |paths|
   # Keep the shortest filename (the one WITHOUT a disambiguation hash
   # suffix, if any — see download_image in clone_wordpress_site.rb).
   canonical = paths.min_by { |p| File.basename(p).length }
-  (paths - [canonical]).each do |dup|
+  (paths - [ canonical ]).each do |dup|
     saved_bytes += File.size(dup)
     renames[File.basename(dup)] = File.basename(canonical)
     File.delete(dup)

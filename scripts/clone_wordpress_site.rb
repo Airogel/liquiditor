@@ -1,5 +1,6 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
+
 #
 # Reference implementation for cloning a public WordPress site's content into
 # a Liquiditor theme's themes/{THEME}/database.yml (consumed by
@@ -144,7 +145,7 @@ def real_img_src(node)
     if srcset
       candidates = srcset.split(",").map(&:strip).map do |c|
         parts = c.split(/\s+/)
-        [parts[0], parts[1].to_i]
+        [ parts[0], parts[1].to_i ]
       end
       best = candidates.max_by { |_, w| w }
       src = best && best[0]
@@ -311,14 +312,14 @@ def process_site(cfg)
     page_entries << {
       "handle" => handle,
       "title" => CGI.unescape_html(p["title"]["rendered"]),
-      "body" => body_html,
+      "body" => body_html
     }
     path = opts[:path] || handle
     data["content_paths"][path] = {
       "content_key" => "page",
       "content" => handle,
       "template" => opts[:template] || "page",
-      "layout" => "theme",
+      "layout" => "theme"
     }
     puts "  page: #{slug} -> /#{path} (#{body_html.bytesize}b, #{body_html.scan("<img").size} imgs)"
   end
@@ -340,7 +341,7 @@ def process_site(cfg)
       entries << {
         "handle" => handle,
         "title" => CGI.unescape_html(p["title"]["rendered"]),
-        "body" => body_html,
+        "body" => body_html
       }
       # IMPORTANT: WordPress serves every page at a flat root-level
       # permalink (example.com/downtown/, not /locations/downtown/), and
@@ -352,7 +353,7 @@ def process_site(cfg)
         "content_key" => coll_handle,
         "content" => handle,
         "template" => coll_cfg[:template],
-        "layout" => "theme",
+        "layout" => "theme"
       }
     end
     data[coll_handle] = entries
@@ -361,7 +362,7 @@ def process_site(cfg)
         "content_key" => coll_handle,
         "content" => "_index",
         "template" => coll_cfg[:index_template],
-        "layout" => "theme",
+        "layout" => "theme"
       }
     end
     puts "  #{coll_handle}: #{entries.size} entries"
@@ -384,13 +385,13 @@ def process_site(cfg)
       "excerpt" => excerpt_text[0, 300],
       "published_at" => post["date"],
       "featured_image" => featured_local ? "/#{featured_local}" : nil,
-      "categories" => cat_names,
+      "categories" => cat_names
     }
     data["content_paths"][handle] = {
       "content_key" => "post",
       "content" => handle,
       "template" => "post",
-      "layout" => "theme",
+      "layout" => "theme"
     }
   end
   data["post"] = post_entries
@@ -398,7 +399,7 @@ def process_site(cfg)
     "content_key" => "post",
     "content" => "_index",
     "template" => "post-index",
-    "layout" => "theme",
+    "layout" => "theme"
   }
   puts "  post: #{post_entries.size} entries"
 
@@ -438,15 +439,15 @@ CONFIGS = {
       "about" => {},
       "services" => {},
       "contact" => { template: "contact" },
-      "privacy-policy" => {},
+      "privacy-policy" => {}
     },
     extra_collections: {
       "location" => {
         template: "location",
         index_path: "locations",
         index_template: "location-index",
-        slugs: %w[downtown eastside westside],
-      },
+        slugs: %w[downtown eastside westside]
+      }
     },
     site: {
       "title" => "Example Co",
@@ -455,15 +456,15 @@ CONFIGS = {
       "email" => "hello@example.com",
       "address" => "123 Main St, Anytown, ST 00000",
       "facebook_url" => "https://www.facebook.com/example",
-      "instagram_url" => "https://www.instagram.com/example",
+      "instagram_url" => "https://www.instagram.com/example"
     },
     navigation: {
       "menu" => [
         { "title" => "About", "url" => "/about" },
         { "title" => "Services", "url" => "/services" },
         { "title" => "Blog", "url" => "/blog" },
-        { "title" => "Contact", "url" => "/contact" },
-      ],
+        { "title" => "Contact", "url" => "/contact" }
+      ]
     },
     forms: {
       "contact" => {
@@ -474,11 +475,11 @@ CONFIGS = {
           { "handle" => "name", "type" => "text", "label" => "Name" },
           { "handle" => "email", "type" => "text", "label" => "Email" },
           { "handle" => "phone", "type" => "text", "label" => "Phone" },
-          { "handle" => "message", "type" => "text", "label" => "Message" },
-        ],
-      },
-    },
-  },
+          { "handle" => "message", "type" => "text", "label" => "Message" }
+        ]
+      }
+    }
+  }
 }.freeze
 
 config_key = ARGV[0]
