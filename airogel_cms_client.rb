@@ -6,6 +6,7 @@ require "json"
 require "fileutils"
 require "openssl"
 require "digest"
+require "tempfile"
 
 class AirogelCmsClient
   # Load environment variables from a theme's .env file
@@ -198,13 +199,10 @@ class AirogelCmsClient
         next
       end
 
-      # Build the full local path
-      local_path = path.empty? ? File.join(output_dir, filename) : File.join(output_dir, path, filename)
       display_name = path.empty? ? filename : "#{path}/#{filename}"
 
       begin
-        # Create subdirectories if needed
-        FileUtils.mkdir_p(File.dirname(local_path))
+        local_path = asset_destination(output_dir, path, filename)
 
         # Download the asset - need to construct full URL and follow redirects
         uri = URI.join(@base_url, asset_url)
@@ -221,7 +219,12 @@ class AirogelCmsClient
 
           case response
           when Net::HTTPSuccess
-            File.binwrite(local_path, response.body)
+            # Replace the directory entry without following links to existing files.
+            Tempfile.create(".asset", File.dirname(local_path), binmode: true) do |file|
+              file.write(response.body)
+              file.close
+              File.rename(file.path, local_path)
+            end
             puts "✓ Downloaded: #{display_name}"
             downloaded += 1
             break
@@ -717,6 +720,25 @@ class AirogelCmsClient
 
   private
 
+  def asset_destination(root, folder, filename)
+    parts = folder.split("/", -1)
+    (parts + [ filename ]).each do |part|
+      raise ArgumentError, "Invalid asset path" if part.empty? || %w[. ..].include?(part) || part.match?(%r{[/\\:\x00]})
+    end
+
+    directory = File.expand_path(root)
+    raise ArgumentError, "Linked asset root" if File.symlink?(directory)
+    parts.each do |part|
+      directory = File.join(directory, part)
+      raise ArgumentError, "Linked asset folder" if File.symlink?(directory)
+      Dir.mkdir(directory) unless File.directory?(directory)
+    end
+
+    destination = File.join(directory, filename)
+    raise ArgumentError, "Linked asset file" if File.symlink?(destination)
+    destination
+  end
+
   def derive_handle(file_path, templates_dir)
     relative = file_path.sub("#{templates_dir}/", "")
     relative.sub(/\.liquid$/, "")
@@ -836,7 +858,7 @@ class AirogelCmsClient
     response = http.request(request)
 
     if response.code.to_i >= 200 && response.code.to_i < 300
-      response.body.empty? ? {} : JSON.parse(response.body)
+      response.body.to_s.empty? ? {} : JSON.parse(response.body)
     else
       { "error" => "HTTP #{response.code}: #{response.body}" }
     end

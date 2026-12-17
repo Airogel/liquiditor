@@ -5,8 +5,13 @@ require "yaml"
 require "fileutils"
 require "sequel"
 require "securerandom"
+require "rake/testtask"
 
 require_relative "db/schema"
+
+Rake::TestTask.new(:test) do |task|
+  task.pattern = "test/**/*_test.rb"
+end
 
 # =============================================================================
 # Helpers

@@ -10,8 +10,6 @@ default_environment = Liquid::Environment.default
 
 # Tags — mirrors CMS lib/liquid/lng_extensions.rb registration
 default_environment.register_tag("template_content", Extensions::ContentForLayout)
-default_environment.register_tag("github_oauth_login", Extensions::GithubOauthLogin)
-default_environment.register_tag("one_click_button", Extensions::OneClickButton)
 default_environment.register_tag("locale", Extensions::Locale)
 default_environment.register_tag("collection_form", Extensions::CollectionForm)
 default_environment.register_tag("form_for", Extensions::FormFor)

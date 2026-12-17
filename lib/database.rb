@@ -185,12 +185,13 @@ module Database
   # @param page [Integer]
   # @param per_page [Integer]
   # @param published_only [Boolean]
+  # @param published [Boolean, nil] exact publication state; nil includes both
   # @return [Hash] { items: [...], total:, page:, per_page:, total_pages: }
   #
   def self.query_entries(collection_handle, field_filters: [], order_by: :published_at,
-    order_dir: :desc, page: 1, per_page: 25, published_only: true)
+    order_dir: :desc, page: 1, per_page: 25, published_only: true, published: published_only ? true : nil)
     ds = connection[:entries].where(collection_handle: collection_handle)
-    ds = ds.where(published: true) if published_only
+    ds = ds.where(published: published) unless published.nil?
 
     # Apply field filters via SQLite json_extract
     field_filters.each do |filter|
@@ -298,8 +299,7 @@ module Database
       "id" => row[:prefix_id],
       "title" => row[:title],
       "handle" => row[:handle],
-      "published_at" => row[:published_at],
-      "position" => row[:position]
+      "published_at" => row[:published_at]
     }
 
     # Add content_path from content_paths table
@@ -376,21 +376,16 @@ module Database
     assigns
   end
 
-  def self.build_assigns_for_index(content_path_row, page: 1, per_page: 10)
+  def self.build_assigns_for_index(content_path_row)
     assigns = {}
 
-    # Load published entries for the collection
+    # Load all published entries for the collection — production passes a CollectionDrop
+    # wrapping ALL entries and lets {% paginate %} slice client-side; there is no
+    # top-level "pagination" assign.
+    collection_row = find_collection(content_path_row[:collection_handle])
     entries = find_published_entries(content_path_row[:collection_handle])
 
-    # Server-side pagination
-    total_entries = entries.size
-    total_pages = (total_entries > 0) ? (total_entries.to_f / per_page).ceil : 1
-    page = page.clamp(1, total_pages)
-    offset = (page - 1) * per_page
-    paged_entries = entries.slice(offset, per_page) || []
-
-    assigns[content_path_row[:collection_handle]] = { "entries" => paged_entries }
-    assigns["pagination"] = build_pagination(page, total_pages, total_entries, per_page, content_path_row[:path])
+    assigns[content_path_row[:collection_handle]] = Extensions::CollectionDrop.new(collection_row, entries: entries)
 
     # Load all globals
     inject_globals(assigns)
@@ -402,22 +397,6 @@ module Database
     all_globals.each do |global|
       assigns[global["handle"]] = global
     end
-  end
-
-  def self.build_pagination(current_page, total_pages, total_entries, per_page, base_path)
-    {
-      "page" => current_page,
-      "current_page" => current_page,
-      "total_pages" => total_pages,
-      "total_entries" => total_entries,
-      "per_page" => per_page,
-      "previous_page" => (current_page > 1) ? current_page - 1 : nil,
-      "next_page" => (current_page < total_pages) ? current_page + 1 : nil,
-      "has_previous" => current_page > 1,
-      "has_next" => current_page < total_pages,
-      "previous_url" => (current_page > 1) ? "/#{base_path}/page/#{current_page - 1}" : nil,
-      "next_url" => (current_page < total_pages) ? "/#{base_path}/page/#{current_page + 1}" : nil
-    }
   end
 
   # ---------------------------------------------------------------------------

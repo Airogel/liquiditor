@@ -18,6 +18,38 @@ module Extensions
   end
 
   # ---------------------------------------------------------------------------
+  # Collection Drop — mirrors CMS Liquid::CollectionDrop
+  # Exposes a collection's own attributes plus its (already paginate-ready) entries.
+  # ---------------------------------------------------------------------------
+
+  class CollectionDrop < Liquid::Drop
+    def initialize(collection_row, entries:)
+      @collection_row = collection_row
+      @entries = entries
+    end
+
+    def name
+      @collection_row[:name]
+    end
+
+    def handle
+      @collection_row[:handle]
+    end
+
+    def schema_type
+      @collection_row[:schema_type]
+    end
+
+    def entries
+      @entries
+    end
+
+    def total_count
+      @entries.size
+    end
+  end
+
+  # ---------------------------------------------------------------------------
   # Form Drops — mirrors CMS Liquid::LngExtensions::FieldDrop, FormDrop, etc.
   # ---------------------------------------------------------------------------
 
@@ -255,7 +287,7 @@ module Extensions
       end
 
       <<~HTML
-        <form id="#{form_id}" class="#{form_class}" method="post" action="/forms/#{@form_handle}/submit" enctype="multipart/form-data" data-controller="collection-form" data-collection-form-target="form">
+        <form id="#{form_id}" class="#{form_class}" method="post" action="/cms/#{@form_handle}/submit" enctype="multipart/form-data" data-controller="collection-form" data-collection-form-target="form" data-action="submit->collection-form#submit">
           #{hidden_fields.join("\n    ")}
       HTML
     end
@@ -290,119 +322,56 @@ module Extensions
   end
 
   # ---------------------------------------------------------------------------
-  # Paginate block tag — mirrors CMS Liquid::LngExtensions::Paginate
-  # Client-side pagination over arrays
+  # Paginate block tag — mirrors CMS Liquid::LngExtensions::Paginate verbatim
+  # (lib/liquid/lng_extensions.rb:297-383). Client-side pagination over arrays.
   # ---------------------------------------------------------------------------
 
   class Paginate < Liquid::Block
-    SYNTAX = /(#{Liquid::QuotedFragment})\s*(by\s*(\d+))?/
+    SYNTAX = /(#{Liquid::QuotedFragment})\s+by\s+(\d+)/o
 
-    def initialize(tag_name, markup, options)
+    def initialize(tag_name, markup, parse_context)
       super
-
-      unless markup =~ SYNTAX
-        raise SyntaxError, "Syntax Error in tag 'paginate' - Valid syntax: paginate [collection] by number"
-      end
-
-      @collection_name = Regexp.last_match(1)
-      @page_size = if Regexp.last_match(2)
-        Regexp.last_match(3).to_i
+      if markup =~ SYNTAX
+        @collection_name = Regexp.last_match(1)
+        @per_page = Regexp.last_match(2).to_i
       else
-        20
-      end
-
-      @attributes = { "window_size" => 3 }
-      markup.scan(Liquid::TagAttributes) do |key, value|
-        @attributes[key] = value
+        raise Liquid::SyntaxError, "Syntax Error in 'paginate' - Valid syntax: paginate [collection] by [number]"
       end
     end
 
     def render_to_output_buffer(context, output)
-      @context = context
+      collection = context[@collection_name]
+      return "" unless collection.is_a?(Array)
+
+      base_path = context["current_path"] || "/"
+      raw_page = context["page"]
+      current_page = raw_page.is_a?(Integer) ? raw_page : 1
+
+      total_count = collection.size
+      total_pages = (total_count.to_f / @per_page).ceil
+      total_pages = 1 if total_pages < 1
+      current_page = current_page.clamp(1, total_pages)
+
+      offset = (current_page - 1) * @per_page
+      items = collection[offset, @per_page] || []
+
+      paginate = {
+        "items" => items,
+        "current_page" => current_page,
+        "total_pages" => total_pages,
+        "total_count" => total_count,
+        "per_page" => @per_page,
+        "has_previous" => current_page > 1,
+        "has_next" => current_page < total_pages,
+        "previous_page" => (current_page > 1) ? current_page - 1 : nil,
+        "next_page" => (current_page < total_pages) ? current_page + 1 : nil,
+        "previous_url" => (current_page > 1) ? build_page_url(base_path, current_page - 1) : nil,
+        "next_url" => (current_page < total_pages) ? build_page_url(base_path, current_page + 1) : nil,
+        "pages" => build_page_series(current_page, total_pages, base_path)
+      }
 
       context.stack do
-        collection = context[@collection_name]
-
-        raise ArgumentError, "Cannot paginate '#{@collection_name}'. Not found." if collection.nil?
-
-        collection = collection.is_a?(Array) ? collection : []
-        collection_size = collection.size
-
-        raw_page = context["current_page"] || context["page"]
-        current_page = raw_page.is_a?(Integer) ? raw_page : 1
-        current_page = 1 if current_page < 1
-
-        total_pages = (collection_size > 0) ? (collection_size.to_f / @page_size).ceil : 1
-        current_page = total_pages if current_page > total_pages
-
-        offset = (current_page - 1) * @page_size
-        current_items = collection.slice(offset, @page_size) || []
-
-        current_path = context["current_path"] || "/"
-
-        pagination = {
-          "items" => current_items,
-          "entries" => current_items,
-          "page_size" => @page_size,
-          "current_page" => current_page,
-          "current_offset" => offset,
-          "total_pages" => total_pages,
-          "total_entries" => collection_size,
-          "total_count" => collection_size,
-          "per_page" => @page_size,
-          "pages" => total_pages,
-          "has_previous" => current_page > 1,
-          "has_next" => current_page < total_pages,
-          "previous_url" => (current_page > 1) ? build_page_url(current_path, current_page - 1) : nil,
-          "next_url" => (current_page < total_pages) ? build_page_url(current_path, current_page + 1) : nil,
-          "parts" => []
-        }
-
-        # Build pagination parts (page number links)
-        if total_pages > 1
-          window_size = (@attributes["window_size"] || 3).to_i
-          hellip_break = false
-
-          1.upto(total_pages) do |page|
-            if current_page == page
-              pagination["parts"] << no_link(page)
-            elsif page == 1
-              pagination["parts"] << link(page, page, current_path)
-            elsif page == total_pages
-              pagination["parts"] << link(page, page, current_path)
-            elsif page <= current_page - window_size || page >= current_page + window_size
-              next if hellip_break
-
-              pagination["parts"] << no_link("&hellip;")
-              hellip_break = true
-              next
-            else
-              pagination["parts"] << link(page, page, current_path)
-            end
-
-            hellip_break = false
-          end
-        end
-
-        # Shopify-style previous/next objects
-        if current_page > 1
-          pagination["previous"] = {
-            "title" => "&laquo; Previous",
-            "url" => build_page_url(current_path, current_page - 1),
-            "is_link" => true
-          }
-        end
-
-        if current_page < total_pages
-          pagination["next"] = {
-            "title" => "Next &raquo;",
-            "url" => build_page_url(current_path, current_page + 1),
-            "is_link" => true
-          }
-        end
-
-        context["paginate"] = pagination
-
+        context["paginate"] = paginate
         super
       end
     end
@@ -415,12 +384,25 @@ module Extensions
       "#{clean_path}/page/#{page}"
     end
 
-    def no_link(title)
-      { "title" => title, "is_link" => false }
-    end
+    def build_page_series(current_page, total_pages, base_path)
+      window = 2
+      pages = []
 
-    def link(title, page, current_path)
-      { "title" => title, "url" => build_page_url(current_path, page), "is_link" => true }
+      (1..total_pages).each do |page|
+        if page == 1 || page == total_pages ||
+            (page >= current_page - window && page <= current_page + window)
+          pages << {
+            "number" => page,
+            "url" => build_page_url(base_path, page),
+            "is_current" => page == current_page,
+            "is_gap" => false
+          }
+        elsif pages.last && !pages.last["is_gap"]
+          pages << { "is_gap" => true, "number" => nil, "url" => nil, "is_current" => false }
+        end
+      end
+
+      pages
     end
   end
 
@@ -453,7 +435,7 @@ module Extensions
       order_by = resolve_value(@options["order_by"], context) || "published_at"
       order_dir = resolve_value(@options["order_dir"], context) || "desc"
 
-      published_only = if @options.key?("published")
+      published = if @options.key?("published")
         to_boolean(resolve_value(@options["published"], context))
       else
         true
@@ -468,7 +450,7 @@ module Extensions
         order_dir: order_dir.to_sym,
         page: page,
         per_page: per_page,
-        published_only: published_only
+        published: published
       )
 
       query_data = build_query_data(result)
@@ -665,38 +647,6 @@ module Extensions
         params: params,
         examples: examples.map(&:strip)
       }
-    end
-  end
-
-  # ---------------------------------------------------------------------------
-  # Stub tags — legacy/e-commerce, not needed for template preview
-  # ---------------------------------------------------------------------------
-
-  class GithubOauthLogin < Liquid::Tag
-    def initialize(tag_name, markup, parse_context)
-      super
-      @options = {}
-      markup.scan(Liquid::TagAttributes) do |key, value|
-        @options[key] = value.delete('"')
-      end
-    end
-
-    def render_to_output_buffer(_context, output)
-      output << "<!-- github_oauth_login: not available in Liquiditor -->"
-    end
-  end
-
-  class OneClickButton < Liquid::Tag
-    def initialize(tag_name, markup, parse_context)
-      super
-      @options = {}
-      markup.scan(Liquid::TagAttributes) do |key, value|
-        @options[key] = value.delete('"')
-      end
-    end
-
-    def render_to_output_buffer(_context, output)
-      output << "<!-- one_click_button: not available in Liquiditor -->"
     end
   end
 

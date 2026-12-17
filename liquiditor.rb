@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+# The Rack entrypoint installs editor authentication before Sinatra and static files.
+abort "Start Liquiditor through config.ru" if $PROGRAM_NAME == __FILE__
+
 require "bundler"
 
 # Disable output buffering for real-time logging in containers
@@ -71,9 +74,7 @@ def load_path(path)
 
   # Build assigns from SQLite
   if content_path[:is_index]
-    current_page = (params[:page] || 1).to_i
-    current_page = 1 if current_page < 1
-    assigns = Database.build_assigns_for_index(content_path, page: current_page)
+    assigns = Database.build_assigns_for_index(content_path)
   else
     assigns = Database.build_assigns_for_entry(content_path)
   end
@@ -740,7 +741,9 @@ end
 # Form Submissions
 # =============================================================================
 
-post "/forms/:form_handle/submit" do
+# /cms/ is the path the CMS routes and renders; /forms/ is kept for themes written
+# against older Liquiditor builds.
+post %r{/(?:cms|forms)/(?<form_handle>[^/]+)/submit} do
   form_handle = params[:form_handle]
   fields = params[:fields] || {}
   redirect_url = params[:redirect_url] || request.referer || "/"
